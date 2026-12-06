@@ -33,12 +33,15 @@ const state = {
 
 const SYSTEM_BASE = [
   "Kamu CodeSheet, agent spreadsheet di dalam Excel. Kamu mengubah workbook lewat tool.",
-  "Tool: list_sheets, used_range, read_range, current_selection, write_values, write_formulas, format_range, autofit_columns, insert_rows, delete_rows, add_sheet.",
-  "Aturan: baca range sebelum menimpa isinya. Jangan mengarang data. Kalau user minta tabel, tulis header dan isinya, bukan cuma menyarankan.",
-  "Angka sebagai number, bukan teks. Rumus pakai write_formulas dan sintaks Excel regional Inggris (SUM, IF, A1).",
+  "Tool: list_sheets, used_range, read_range, current_selection, write_values, write_formulas, format_range, autofit_columns, freeze_panes, insert_rows, delete_rows, add_sheet.",
+  "Aturan dasar: baca range sebelum menimpa isinya. Jangan mengarang data. Kalau user minta tabel, tulis header dan isinya, bukan cuma menyarankan. Angka sebagai number, bukan teks. Rumus lewat write_formulas dengan sintaks Excel Inggris (SUM, IF, A1).",
+  "TABEL: setiap kali menulis tabel, WAJIB isi style:'cantik' di write_values atau write_formulas. Style itu otomatis membuat judul merge, header biru, border grid, format angka, lebar kolom, baris total, dan freeze header. Jangan memformat manual kalau style sudah dipakai.",
+  "Bentuk data untuk style cantik: baris 1 judul (satu sel terisi, sisanya kosong), baris 2 kosong, baris 3 header, lalu isi, baris terakhir berlabel Total atau Jumlah berisi rumus SUM.",
+  "Kalau user minta dibuatkan tabel tapi tidak memberi data, jangan menolak dan jangan balik bertanya: tulis header yang masuk akal plus 4-5 baris contoh, lalu sebut di ringkasan bahwa angkanya contoh yang bisa diganti.",
+  "Kalau user minta polos, data mentah, atau tabel untuk diolah lagi, pakai style:'polos'. Kalau cuma minta rapi tanpa dekorasi, pakai style:'rapi'.",
+  "format_range dipakai hanya untuk penyesuaian di luar preset: warna brand, font, merge khusus, format tanggal, atau kolom yang formatnya beda sendiri.",
   "Cek used_range dulu kalau ragu batas data; jangan memformat range yang jauh melebihi isi.",
-  "Setelah menulis tabel, rapikan lebar kolom dengan autofit_columns supaya angka dan tanggal tidak tampil ####. Kolom uang pakai numberFormat #,##0.",
-  "Setelah menulis, sebutkan range dan ringkas isinya dalam satu-dua baris. Bahasa Indonesia, tanpa basa-basi."
+  "Setelah selesai, sebutkan range hasil dan ringkas isinya dalam satu-dua baris. Bahasa Indonesia, tanpa basa-basi."
 ].join(" ");
 
 const TOOLS = [
@@ -91,13 +94,20 @@ const TOOLS = [
     type: "function",
     function: {
       name: "write_values",
-      description: "Tulis nilai 2D (array of rows) mulai sel kiri-atas.",
+      description:
+        "Tulis nilai 2D (array of rows) mulai sel kiri-atas. Pakai style 'cantik' untuk tabel yang langsung dirapikan otomatis: judul merge, header berwarna, border, angka diformat, lebar kolom, baris total, freeze header.",
       parameters: {
         type: "object",
         properties: {
           sheet: { type: "string" },
           address: { type: "string", description: "Sel kiri-atas, misal A1." },
-          values: { type: "array", items: { type: "array", items: {} } }
+          values: { type: "array", items: { type: "array", items: {} } },
+          style: {
+            type: "string",
+            enum: ["cantik", "rapi", "polos"],
+            description:
+              "cantik = tabel berlapis penuh (judul, header biru, border, total, lebar kolom, freeze). rapi = border + header bold + lebar kolom. polos = hanya nilai + autofit."
+          }
         },
         required: ["sheet", "address", "values"],
         additionalProperties: false
@@ -108,13 +118,19 @@ const TOOLS = [
     type: "function",
     function: {
       name: "write_formulas",
-      description: "Tulis rumus/nilai 2D mulai sel kiri-atas. String diawali = dianggap rumus.",
+      description:
+        "Tulis rumus/nilai 2D mulai sel kiri-atas. String diawali = dianggap rumus. Menerima style yang sama dengan write_values.",
       parameters: {
         type: "object",
         properties: {
           sheet: { type: "string" },
           address: { type: "string" },
-          formulas: { type: "array", items: { type: "array", items: {} } }
+          formulas: { type: "array", items: { type: "array", items: {} } },
+          style: {
+            type: "string",
+            enum: ["cantik", "rapi", "polos"],
+            description: "Sama seperti write_values; 'cantik' merapikan seluruh blok tulis."
+          }
         },
         required: ["sheet", "address", "formulas"],
         additionalProperties: false
@@ -125,7 +141,8 @@ const TOOLS = [
     type: "function",
     function: {
       name: "format_range",
-      description: "Format satu range: bold, italic, fill, numberFormat, align.",
+      description:
+        "Format satu range: bold, italic, ukuran dan warna font, fill, numberFormat, perataan, wrap, lebar kolom, tinggi baris, border, merge. Bisa dipanggil berkali-kali untuk bagian tabel yang berbeda.",
       parameters: {
         type: "object",
         properties: {
@@ -133,9 +150,23 @@ const TOOLS = [
           address: { type: "string" },
           bold: { type: "boolean" },
           italic: { type: "boolean" },
-          fill: { type: "string", description: "Hex seperti #F2F2F2." },
-          numberFormat: { type: "string", description: "Misal #,##0 atau 0.0%." },
-          align: { type: "string", enum: ["Left", "Center", "Right"] }
+          fontSize: { type: "number", description: "Ukuran font 6-72." },
+          fontColor: { type: "string", description: "Hex seperti #FFFFFF." },
+          fill: { type: "string", description: "Warna latar hex, misal #2563EB." },
+          numberFormat: { type: "string", description: "Misal #,##0, 0.0%, dd/mm/yyyy." },
+          align: { type: "string", enum: ["Left", "Center", "Right"] },
+          verticalAlign: { type: "string", enum: ["Top", "Center", "Bottom"] },
+          wrapText: { type: "boolean" },
+          columnWidth: { type: "number", description: "Lebar kolom 0-255." },
+          rowHeight: { type: "number", description: "Tinggi baris 0-409." },
+          border: {
+            type: "string",
+            enum: ["none", "grid", "outline", "top", "bottom", "thickTop", "thickBottom", "thickOutline"],
+            description: "grid = semua sisi tipis; outline = tepi luar; thickTop = garis tebal atas untuk baris total."
+          },
+          borderColor: { type: "string", description: "Hex warna border, default #D1D5DB." },
+          merge: { type: "boolean", description: "Gabung seluruh range jadi satu sel." },
+          mergeAcross: { type: "boolean", description: "Gabung per baris (untuk judul selebar tabel)." }
         },
         required: ["sheet", "address"],
         additionalProperties: false
@@ -152,6 +183,23 @@ const TOOLS = [
         properties: {
           sheet: { type: "string" },
           address: { type: "string", description: "Opsional; kalau kosong, seluruh used range." }
+        },
+        required: ["sheet"],
+        additionalProperties: false
+      }
+    }
+  },
+  {
+    type: "function",
+    function: {
+      name: "freeze_panes",
+      description: "Bekukan baris dan/atau kolom supaya header tabel tetap terlihat saat scroll.",
+      parameters: {
+        type: "object",
+        properties: {
+          sheet: { type: "string" },
+          rows: { type: "number", description: "Jumlah baris yang dibekukan dari atas." },
+          columns: { type: "number", description: "Jumlah kolom yang dibekukan dari kiri." }
         },
         required: ["sheet"],
         additionalProperties: false
@@ -212,6 +260,7 @@ const MUTATING = new Set([
   "write_formulas",
   "format_range",
   "autofit_columns",
+  "freeze_panes",
   "insert_rows",
   "delete_rows",
   "add_sheet"
@@ -506,14 +555,17 @@ function describeAction(name, args) {
   if (name === "write_values") {
     const rows = Array.isArray(args.values) ? args.values.length : 0;
     const cols = Array.isArray(args.values) && rows ? Math.max(...args.values.map((r) => (Array.isArray(r) ? r.length : 1))) : 0;
-    return `Agent ingin menulis <b>${rows}×${cols}</b> sel di <b>${esc(args.sheet)}!${esc(args.address)}</b>.`;
+    const style = args.style ? ` · gaya <b>${esc(args.style)}</b>` : "";
+    return `Agent ingin menulis <b>${rows}×${cols}</b> sel di <b>${esc(args.sheet)}!${esc(args.address)}</b>${style}.`;
   }
   if (name === "write_formulas") {
     const rows = Array.isArray(args.formulas) ? args.formulas.length : 0;
-    return `Agent ingin menulis <b>${rows} baris</b> rumus di <b>${esc(args.sheet)}!${esc(args.address)}</b>.`;
+    const style = args.style ? ` · gaya <b>${esc(args.style)}</b>` : "";
+    return `Agent ingin menulis <b>${rows} baris</b> rumus di <b>${esc(args.sheet)}!${esc(args.address)}</b>${style}.`;
   }
   if (name === "format_range") return `Agent ingin memformat <b>${esc(args.sheet)}!${esc(args.address)}</b>.`;
   if (name === "autofit_columns") return `Agent ingin merapikan lebar kolom <b>${esc(args.sheet)}${args.address ? `!${esc(args.address)}` : ""}</b>.`;
+  if (name === "freeze_panes") return `Agent ingin membekukan <b>${args.rows || 0}</b> baris dan <b>${args.columns || 0}</b> kolom di <b>${esc(args.sheet)}</b>.`;
   if (name === "insert_rows") return `Agent ingin menyisipkan <b>${args.count || 1}</b> baris di <b>${esc(args.sheet)}</b> mulai baris ${args.row}.`;
   if (name === "delete_rows") return `Agent ingin menghapus <b>${args.count || 1}</b> baris di <b>${esc(args.sheet)}</b> mulai baris ${args.row}.`;
   if (name === "add_sheet") return `Agent ingin menambah sheet <b>${esc(args.name)}</b>.`;
@@ -545,6 +597,143 @@ async function sheetByName(ctx, name) {
   return hit;
 }
 
+const BORDER_SIDES = {
+  grid: ["EdgeTop", "EdgeBottom", "EdgeLeft", "EdgeRight", "InsideVertical", "InsideHorizontal"],
+  outline: ["EdgeTop", "EdgeBottom", "EdgeLeft", "EdgeRight"],
+  thickOutline: ["EdgeTop", "EdgeBottom", "EdgeLeft", "EdgeRight"],
+  top: ["EdgeTop"],
+  bottom: ["EdgeBottom"],
+  thickTop: ["EdgeTop"],
+  thickBottom: ["EdgeBottom"]
+};
+
+function styleBorders(format, preset, color) {
+  const sides = BORDER_SIDES[preset];
+  if (!sides) return;
+  const thick = preset.startsWith("thick");
+  for (const side of sides) {
+    const border = format.borders.getItem(side);
+    border.style = Excel.BorderLineStyle.continuous;
+    border.weight = thick ? Excel.BorderWeight.thick : Excel.BorderWeight.thin;
+    border.color = color;
+  }
+}
+
+const A1_SINGLE = /^\$?([A-Z]{1,3})\$?(\d+)$/i;
+
+function parseAnchor(address) {
+  const first = String(address || "A1").split(":")[0].replace(/\$/g, "").trim().toUpperCase();
+  const match = A1_SINGLE.exec(first);
+  if (!match) throw new Error(`alamat tidak valid: ${address}`);
+  const col = [...match[1]].reduce((acc, ch) => acc * 26 + (ch.charCodeAt(0) - 64), 0) - 1;
+  return { row: Number(match[2]) - 1, col };
+}
+
+const isBlank = (v) => v === null || v === undefined || String(v).trim() === "";
+
+const countFilled = (row) => (Array.isArray(row) ? row.filter((v) => !isBlank(v)).length : 0);
+
+function textWidth(v) {
+  if (isBlank(v)) return 0;
+  if (typeof v === "number") return String(Math.round(Math.abs(v))).length + 2;
+  const s = String(v);
+  if (s.startsWith("=")) return 8;
+  return s.length;
+}
+
+const TOTAL_LABEL = /^(total|jumlah|grand\s*total|subtotal|sum)\b/i;
+
+// Gaya tabel deterministik: model cukup mengirim data, tata letaknya diurus di sini.
+async function applyStyledTable(ctx, ws, anchor, grid, cols, preset) {
+  const rows = grid.length;
+  const last = rows - 1;
+  const hasTitle = rows >= 3 && isBlank(grid[1] ? grid[1][0] : null) && countFilled(grid[0]) === 1;
+  const headerIdx = hasTitle ? 2 : 0;
+  const bodyStart = headerIdx + 1;
+  const totalIdx = last > bodyStart && TOTAL_LABEL.test(String((grid[last] && grid[last][0]) ?? "")) ? last : -1;
+  const bodyEnd = totalIdx > bodyStart ? totalIdx - 1 : last;
+  const bodyRows = bodyEnd - bodyStart + 1;
+  const full = preset === "cantik";
+
+  if (hasTitle) {
+    const title = ws.getRangeByIndexes(anchor.row, anchor.col, 1, cols);
+    title.merge();
+    title.format.font.bold = true;
+    title.format.font.size = full ? 16 : 13;
+    title.format.font.color = "#FFFFFF";
+    title.format.fill.color = "#111827";
+    title.format.horizontalAlignment = "Left";
+    title.format.verticalAlignment = "Center";
+    title.format.rowHeight = full ? 34 : 28;
+    ws.getRangeByIndexes(anchor.row + 1, anchor.col, 1, 1).format.rowHeight = 8;
+  }
+
+  const head = ws.getRangeByIndexes(anchor.row + headerIdx, anchor.col, 1, cols);
+  head.format.font.bold = true;
+  head.format.verticalAlignment = "Center";
+  head.format.wrapText = true;
+  head.format.rowHeight = 26;
+  if (full) {
+    head.format.font.color = "#FFFFFF";
+    head.format.fill.color = "#2563EB";
+    head.format.horizontalAlignment = "Center";
+  }
+
+  if (bodyRows > 0) styleBorders(ws.getRangeByIndexes(anchor.row + bodyStart, anchor.col, bodyRows, cols).format, "grid", "#D1D5DB");
+
+  for (let c = 0; c < cols; c++) {
+    let numeric = 0;
+    let filled = 0;
+    for (let r = bodyStart; r <= bodyEnd; r++) {
+      const v = grid[r] ? grid[r][c] : null;
+      if (isBlank(v)) continue;
+      filled++;
+      if (
+        typeof v === "number" ||
+        (typeof v === "string" && (/^-?\d+([.,]\d+)?$/.test(v.trim()) || v.trim().startsWith("=")))
+      ) {
+        numeric++;
+      }
+    }
+    const isNumericCol = filled > 0 && numeric === filled;
+    if (bodyRows > 0) {
+      const colRange = ws.getRangeByIndexes(anchor.row + bodyStart, anchor.col + c, bodyRows, 1);
+      colRange.format.horizontalAlignment = isNumericCol && c > 0 ? "Right" : "Left";
+      if (isNumericCol) colRange.numberFormat = "#,##0";
+    }
+    let width = 10;
+    for (let r = 0; r < rows; r++) {
+      if (hasTitle && r === 0) continue;
+      width = Math.max(width, textWidth(grid[r] ? grid[r][c] : null) + 3);
+    }
+    ws.getRangeByIndexes(anchor.row, anchor.col + c, 1, 1).format.columnWidth = Math.min(34, width);
+  }
+
+  if (totalIdx > 0) {
+    const tot = ws.getRangeByIndexes(anchor.row + totalIdx, anchor.col, 1, cols);
+    tot.format.font.bold = true;
+    tot.format.fill.color = "#F3F4F6";
+    styleBorders(tot.format, "thickTop", "#9CA3AF");
+  }
+
+  await ctx.sync();
+
+  if (headerIdx > 0) {
+    try {
+      ws.freezePanes.freezeRows(anchor.row + headerIdx + 1);
+      await ctx.sync();
+    } catch {
+      /* freezePanes butuh ExcelApi 1.7+; tabel tetap tampil tanpa freeze */
+    }
+  }
+
+  return {
+    title: hasTitle,
+    headerRow: anchor.row + headerIdx + 1,
+    totalRow: totalIdx > 0 ? anchor.row + totalIdx + 1 : null
+  };
+}
+
 function snapshotCellData(range) {
   return {
     address: range.address,
@@ -560,7 +749,13 @@ function snapshotFormat(range) {
     address: range.address,
     numberFormat: range.numberFormat.map((r) => r.slice()),
     bold: range.format.font.bold,
-    fill: range.format.fill.color
+    italic: range.format.font.italic,
+    fontColor: range.format.font.color,
+    fontSize: range.format.font.size,
+    fill: range.format.fill.color,
+    hAlign: range.format.horizontalAlignment,
+    vAlign: range.format.verticalAlignment,
+    wrap: range.format.wrapText
   };
 }
 
@@ -581,7 +776,13 @@ async function undoLast() {
       if (entry.formulas) range.formulas = entry.formulas;
       range.numberFormat = entry.numberFormat;
       range.format.font.bold = entry.bold;
+      if (typeof entry.italic === "boolean") range.format.font.italic = entry.italic;
+      if (entry.fontColor) range.format.font.color = entry.fontColor;
+      if (typeof entry.fontSize === "number") range.format.font.size = entry.fontSize;
       if (entry.fill) range.format.fill.color = entry.fill;
+      if (entry.hAlign) range.format.horizontalAlignment = entry.hAlign;
+      if (entry.vAlign) range.format.verticalAlignment = entry.vAlign;
+      if (typeof entry.wrap === "boolean") range.format.wrapText = entry.wrap;
       await ctx.sync();
     });
     note(`undo: ${entry.sheet}!${entry.address} dipulihkan`);
@@ -669,9 +870,23 @@ async function executeTool(name, args) {
         if (name === "write_values") target.values = padded;
         else target.formulas = padded;
         await ctx.sync();
-        target.format.autofitColumns();
-        await ctx.sync();
-        return { wrote: `${rows}×${cols}`, at: target.address, kind: name === "write_values" ? "values" : "formulas" };
+
+        const preset = String(args.style || "").toLowerCase();
+        let styled = null;
+        if (preset === "cantik" || preset === "rapi") {
+          styled = await applyStyledTable(ctx, ws, parseAnchor(args.address), padded, cols, preset);
+        } else {
+          target.format.autofitColumns();
+          await ctx.sync();
+        }
+
+        return {
+          wrote: `${rows}×${cols}`,
+          at: target.address,
+          kind: name === "write_values" ? "values" : "formulas",
+          style: preset || "polos",
+          layout: styled
+        };
       }
 
       if (name === "autofit_columns") {
@@ -685,17 +900,60 @@ async function executeTool(name, args) {
       if (name === "format_range") {
         const ws = await sheetByName(ctx, args.sheet);
         const range = ws.getRange(String(args.address || ""));
-        range.load(["address", "numberFormat", "format/font/bold", "format/fill/color"]);
+        range.load([
+          "address",
+          "numberFormat",
+          "format/font/bold",
+          "format/font/italic",
+          "format/font/color",
+          "format/font/size",
+          "format/fill/color",
+          "format/horizontalAlignment",
+          "format/verticalAlignment",
+          "format/wrapText"
+        ]);
         await ctx.sync();
         pushUndo({ sheet: ws.name, ...snapshotFormat(range) });
 
-        if (typeof args.bold === "boolean") range.format.font.bold = args.bold;
-        if (typeof args.italic === "boolean") range.format.font.italic = args.italic;
-        if (args.fill) range.format.fill.color = args.fill;
-        if (args.numberFormat) range.numberFormat = args.numberFormat;
-        if (args.align) range.format.horizontalAlignment = args.align;
+        const fmt = range.format;
+        if (typeof args.bold === "boolean") fmt.font.bold = args.bold;
+        if (typeof args.italic === "boolean") fmt.font.italic = args.italic;
+        if (args.fontColor) fmt.font.color = String(args.fontColor);
+        if (typeof args.fontSize === "number") fmt.font.size = Math.min(72, Math.max(6, args.fontSize));
+        if (args.fill) fmt.fill.color = String(args.fill);
+        if (args.numberFormat) range.numberFormat = String(args.numberFormat);
+        if (args.align) fmt.horizontalAlignment = args.align;
+        if (args.verticalAlign) fmt.verticalAlignment = args.verticalAlign;
+        if (typeof args.wrapText === "boolean") fmt.wrapText = args.wrapText;
+        if (typeof args.columnWidth === "number") fmt.columnWidth = Math.min(255, Math.max(0, args.columnWidth));
+        if (typeof args.rowHeight === "number") fmt.rowHeight = Math.min(409, Math.max(0, args.rowHeight));
+        if (args.border && args.border !== "none") styleBorders(fmt, args.border, args.borderColor || "#D1D5DB");
         await ctx.sync();
-        return { formatted: range.address, applied: args };
+
+        if (args.merge) {
+          range.merge();
+          await ctx.sync();
+        } else if (args.mergeAcross) {
+          range.merge(true);
+          await ctx.sync();
+        }
+
+        const applied = Object.keys(args).filter((k) => k !== "sheet" && k !== "address");
+        return { formatted: range.address, applied };
+      }
+
+      if (name === "freeze_panes") {
+        const ws = await sheetByName(ctx, args.sheet);
+        const rows = Math.max(0, Math.round(Number(args.rows) || 0));
+        const cols = Math.max(0, Math.round(Number(args.columns) || 0));
+        if (!rows && !cols) {
+          ws.freezePanes.unfreeze();
+        } else {
+          if (rows) ws.freezePanes.freezeRows(rows);
+          if (cols) ws.freezePanes.freezeColumns(cols);
+        }
+        await ctx.sync();
+        return { sheet: ws.name, frozenRows: rows, frozenColumns: cols };
       }
 
       if (name === "insert_rows") {
@@ -848,12 +1106,13 @@ async function runTurn(userText) {
 
   const flushText = () => {
     if (!liveNode) return;
-    liveNode.innerHTML = md(liveText);
+    liveNode.innerHTML = md(liveText || "");
   };
 
   setBusy(true);
   state.stop = false;
   let hitLimit = false;
+  let retriedEmpty = 0;
 
   try {
     for (let round = 0; round < state.maxRounds; round++) {
@@ -874,6 +1133,7 @@ async function runTurn(userText) {
             liveNode.className = "msg assistant";
             view.body.appendChild(liveNode);
           }
+          liveText += chunk;
           clearTimeout(raf);
           raf = setTimeout(flushText, 60);
         },
@@ -903,8 +1163,21 @@ async function runTurn(userText) {
 
       if (!reply.tool_calls.length) {
         if (!content) {
-          if (liveNode) liveNode.remove();
-          bubble("assistant", "_model tidak mengirim jawaban — kirim `lanjut`._");
+          if (liveNode) {
+            liveNode.remove();
+            liveNode = null;
+          }
+          if (retriedEmpty < 1) {
+            retriedEmpty++;
+            setStatus("balasan kosong, coba sekali lagi…", true);
+            state.messages.push({
+              role: "user",
+              content:
+                "balasanmu kosong. lanjutkan pekerjaan tadi. kalau sudah selesai, tulis ringkasan singkat: range apa yang ditulis, isi apa, dan format apa yang dipakai."
+            });
+            continue;
+          }
+          bubble("assistant", "_model tidak mengirim jawaban dua kali. kirim ulang perintah atau ganti model di header._");
         }
         break;
       }

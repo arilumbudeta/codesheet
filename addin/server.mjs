@@ -149,7 +149,7 @@ function listModels(res, force) {
       path: target.pathname + target.search,
       method: "GET",
       headers: upstreamHeaders(),
-      timeout: 15000
+      timeout: 25000
     },
     (r) => {
       let raw = "";

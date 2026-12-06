@@ -66,10 +66,11 @@ masuk tanpa perlu menekan apa pun lagi.
 | `used_range` | tidak | alamat/ukuran data terpakai + header |
 | `read_range` | tidak | nilai range |
 | `current_selection` | tidak | alamat + isi seleksi |
-| `write_values` | ya | tulis array-of-rows, langsung autofit |
-| `write_formulas` | ya | tulis rumus, langsung autofit |
-| `format_range` | ya | bold, italic, fill, numberFormat, align |
+| `write_values` | ya | tulis array-of-rows, `style: cantik/rapi/polos` untuk tata letak otomatis |
+| `write_formulas` | ya | tulis rumus, `style` sama seperti `write_values` |
+| `format_range` | ya | bold, italic, ukuran/warna font, fill, numberFormat, align, wrap, lebar kolom, tinggi baris, border, merge |
 | `autofit_columns` | ya | lebarkan kolom sesuai isi |
+| `freeze_panes` | ya | bekukan baris/kolom header |
 | `insert_rows` | ya | sisip baris |
 | `delete_rows` | ya | hapus baris |
 | `add_sheet` | ya | tambah worksheet |
@@ -77,6 +78,26 @@ masuk tanpa perlu menekan apa pun lagi.
 Batas default: 5000 sel per baca/tulis, 20 langkah (maks 60), hasil tool 12k
 karakter. Semua bisa diubah di Pengaturan. Kalau langkah habis, muncul tombol
 **lanjutkan** di akhir giliran — pekerjaan tidak berhenti diam-diam.
+
+## Tabel yang "cantik"
+
+`write_values` dan `write_formulas` punya parameter `style`:
+
+| nilai | hasil |
+|---|---|
+| `cantik` | judul merge selebar tabel (putih di `#111827`, font 16), baris napas, header bold putih di `#2563EB`, border grid `#D1D5DB`, kolom angka rata kanan `#,##0`, baris total bold + fill `#F3F4F6` + garis tebal atas, lebar kolom dihitung dari isi, header di-freeze |
+| `rapi` | header bold, border grid, lebar kolom — tanpa warna dan judul |
+| `polos` | hanya nilai + autofit |
+
+Agent diminta selalu memakai `style: "cantik"` saat menulis tabel, jadi hasilnya
+tidak bergantung pada kerajinan model memanggil `format_range` belasan kali.
+Bentuk data yang dibaca preset: baris 1 judul (satu sel terisi), baris 2 kosong,
+baris 3 header, baris terakhir berlabel `Total`/`Jumlah`.
+
+`format_range` tetap ada untuk penyesuaian di luar preset: warna brand, font
+tertentu, merge khusus, format tanggal, atau kolom dengan format berbeda.
+Kalau hasilnya masih terlalu polos, tulis gaya yang diinginkan di instruksi
+tambahan (⚙): warna brand, font, atau contoh layout.
 
 ## Provider sendiri
 
