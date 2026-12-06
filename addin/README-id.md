@@ -1,0 +1,135 @@
+# CodeSheet — agent spreadsheet untuk Excel
+
+Pane gelap dengan kedalaman 3D di dalam Excel: chat streaming, tool timeline,
+preview range, izin per-edit, undo, autocomplete gaya VS Code.
+
+    Excel task pane (HTTPS https://localhost:3000)
+        -> server lokal (node server.mjs)
+            -> /api/*  ->  gateway lokal (OpenAI-compatible)
+
+API key hanya ada di `config.json` server. Pane tidak pernah melihat key.
+
+## Jalankan
+
+    cd C:\Users\Lumi\Documents\CodeSheet\addin
+    npm start
+
+## Pasang di Excel
+
+    npm run sideload
+
+Tab Home memuat grup **CodeSheet** dengan tombol **CodeSheet**. Kalau belum muncul:
+restart Excel sekali (bukan cuma workbook), atau **Insert > My Add-ins > Developer Add-ins**.
+Cabut: `npm run unload`.
+
+## Autocomplete (gaya VS Code)
+
+Popup muncul di atas composer, navigasi `↑` `↓`, terima `Tab` atau `Enter`, tutup `Esc`.
+
+| trigger | isi |
+|---|---|
+| `/` | perintah: `/tabel`, `/ringkas`, `/format`, `/rumus`, `/cari`, `/undo`, `/clear`, `/settings` |
+| `@` atau potongan nama | nama worksheet; dipilih jadi `Sheet1!` siap diikuti alamat |
+| kata ≥ 3 huruf | prompt yang pernah dikirim, urut terbaru |
+
+Nama sheet diambil langsung dari workbook saat pane fokus. `/undo`, `/clear`,
+`/settings` langsung jalan; sisanya menyisipkan kerangka prompt.
+
+## Auto-approve
+
+- Centang **auto-approve** di bar composer (atau "izinkan semua edit" di Pengaturan):
+  semua tool yang mengubah workbook jalan tanpa kartu izin.
+- Tanpa centang, `write_values`, `write_formulas`, `format_range`, `insert_rows`,
+  `delete_rows`, `add_sheet` memunculkan kartu `IZIN DIPERLUKAN` dengan preview nilai.
+  `Enter` izinkan, `Shift+Enter` izinkan semua, `Esc` tolak.
+- Pilihan disimpan di localStorage, jadi tetap sama setelah pane dibuka lagi.
+
+## Edit saat sel sedang diedit
+
+Kalau kamu sedang mengetik di sel ketika CodeSheet menulis, Excel menolak operasi
+pertama. Pane mendeteksinya, menampilkan status `sel sedang diedit — menunggu…`,
+lalu mengulang tulis sampai 5 kali (jeda 400 ms) — begitu edit selesai, nilai langsung
+masuk tanpa perlu menekan apa pun lagi.
+
+## Tanpa restart
+
+- Perubahan file `taskpane.js` / `.css` / `.html` langsung disajikan server (cache `no-store`).
+- Pane memeriksa versi aset tiap 6 detik; kalau berubah, muncul tombol **muat ulang** —
+  klik itu, bukan restart Excel.
+- Yang butuh restart hanya `server.mjs` (server node) dan `manifest.xml` (sideload ulang).
+
+## Tool
+
+| tool | ubah workbook | isi |
+|---|---|---|
+| `list_sheets` | tidak | daftar worksheet |
+| `read_range` | tidak | nilai range |
+| `current_selection` | tidak | alamat + isi seleksi |
+| `write_values` | ya | tulis array-of-rows |
+| `write_formulas` | ya | tulis rumus |
+| `format_range` | ya | bold, italic, fill, numberFormat, align |
+| `insert_rows` | ya | sisip baris |
+| `delete_rows` | ya | hapus baris |
+| `add_sheet` | ya | tambah worksheet |
+
+Batas default: 5000 sel per baca/tulis, 10 langkah, hasil tool 12k karakter.
+Semua bisa diubah di Pengaturan.
+
+## Provider sendiri
+
+Pane bisa memanggil provider OpenAI-compatible apa pun, bukan cuma gateway
+bawaan. Buka **⚙ → provider**:
+
+- pilih preset (OmniRoute, OpenAI, OpenRouter, Groq, Together, Ollama, LM Studio)
+  atau isi **base URL** sendiri, lengkap dengan `/v1` kalau provider butuh;
+- isi **API key** — disimpan di `config.json` server, bukan di localStorage;
+  field kosong saat menyimpan tidak menimpa key lama;
+- isi **model default**, atau ketik model langsung di header (datalist, bisa
+  diisi bebas);
+- **tes & muat model** menyimpan config, memanggil `GET {baseUrl}/models`, dan
+  mengisi daftar model. Provider yang tidak punya `/models` tetap bisa dipakai:
+  tulis model manual.
+
+Endpoint yang dipakai pane: `GET/POST /api/provider`, `GET /api-models?refresh=1`.
+Proxy `/api/*` meneruskan ke base URL aktif; key disuntik di server.
+
+## Pengaturan
+
+| bagian | isi |
+|---|---|
+| provider | base URL, API key, model default, tes koneksi |
+| model | temperature, langkah maks, sel maks |
+| perilaku | auto-approve, sertakan seleksi default |
+| instruksi tambahan | teks yang ditempel ke system prompt |
+| data | hapus riwayat, muat ulang pane |
+| tentang | provider aktif, jumlah tool, versi |
+
+## Konfigurasi server — `config.json`
+
+Salin dari `config.example.json` saat pertama pasang; file asli tidak ikut git.
+
+| field | arti |
+|---|---|
+| `port` | port pane, default 3000 |
+| `provider.label` | nama tampilan provider |
+| `provider.baseUrl` | endpoint OpenAI-compatible, misal `https://api.openai.com/v1` |
+| `provider.apiKey` | key provider, disuntik ke header Bearer |
+| `provider.model` | model default saat pane dibuka |
+| `provider.models` | daftar model tambahan kalau `/models` tidak tersedia/lambat |
+
+Pengaturan provider juga bisa diubah dari pane; server menulis balik ke file ini.
+
+## Cek cepat
+
+    node smoke-test.mjs        # aset + streaming
+    node smoke-roundtrip.mjs   # tool call -> tool result -> jawaban
+
+## Troubleshooting
+
+- **Pane putih** — sertifikat dev belum dipercaya: `npx office-addin-dev-certs install`, restart Excel.
+- **`office.js tidak termuat`** — tutup pane, buka lagi; cek akses ke `appsforoffice.microsoft.com`.
+- **`gateway 502`** — provider mati atau `baseUrl` salah.
+- **`model list timeout`** — provider lambat di `/models`; isi model manual di header atau tambahkan ke `provider.models`.
+- **Autocomplete kosong** — daftar sheet butuh host Excel; di browser biasa kosong.
+- **Tulisan ditolak berulang** — sheet dilindungi, atau range kena merged cell.
+- **Port 3000 dipakai** — ubah `port` dan semua URL di `manifest.xml`, lalu sideload ulang.
