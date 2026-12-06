@@ -163,7 +163,7 @@ function listModels(res, force) {
           ids = [];
         }
         if (ids.length) modelCache = { at: Date.now(), list: ids };
-        const merged = [...new Set([...(cfg.provider.models || []), ...ids])];
+        const merged = [...new Set([cfg.provider.model, ...(cfg.provider.models || []), ...ids])].filter(Boolean);
         res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
         res.end(
           JSON.stringify({
@@ -179,8 +179,14 @@ function listModels(res, force) {
   up.on("timeout", () => up.destroy(new Error("model list timeout")));
   up.on("error", (err) => {
     res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
-    modelCache = { at: Date.now(), list: cfg.provider.models || [] };
-    res.end(JSON.stringify({ models: cfg.provider.models, model: cfg.provider.model, error: err.message }));
+    modelCache = { at: Date.now(), list: [] };
+    res.end(
+      JSON.stringify({
+        models: [...new Set([cfg.provider.model, ...(cfg.provider.models || [])])].filter(Boolean),
+        model: cfg.provider.model,
+        error: err.message
+      })
+    );
   });
   up.end();
 }

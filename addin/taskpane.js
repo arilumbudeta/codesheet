@@ -1,7 +1,7 @@
 /* CodeSheet pane - agent spreadsheet for Excel.
    Streaming replies, tool timeline, per-edit permission, range previews, undo. */
 
-const DEFAULT_MAX_ROUNDS = 10;
+const DEFAULT_MAX_ROUNDS = 20;
 const DEFAULT_MAX_CELLS = 5000;
 const MAX_TOOL_RESULT = 12000;
 const PREVIEW_ROWS = 6;
@@ -20,7 +20,7 @@ const state = {
   extra: "",
   undo: [],
   pending: null,
-  maxRounds: 10,
+  maxRounds: 20,
   maxCells: 5000,
   selDefault: true,
   sheets: [],
@@ -33,9 +33,11 @@ const state = {
 
 const SYSTEM_BASE = [
   "Kamu CodeSheet, agent spreadsheet di dalam Excel. Kamu mengubah workbook lewat tool.",
-  "Tool: list_sheets, read_range, current_selection, write_values, write_formulas, format_range, insert_rows, delete_rows, add_sheet.",
+  "Tool: list_sheets, used_range, read_range, current_selection, write_values, write_formulas, format_range, autofit_columns, insert_rows, delete_rows, add_sheet.",
   "Aturan: baca range sebelum menimpa isinya. Jangan mengarang data. Kalau user minta tabel, tulis header dan isinya, bukan cuma menyarankan.",
   "Angka sebagai number, bukan teks. Rumus pakai write_formulas dan sintaks Excel regional Inggris (SUM, IF, A1).",
+  "Cek used_range dulu kalau ragu batas data; jangan memformat range yang jauh melebihi isi.",
+  "Setelah menulis tabel, rapikan lebar kolom dengan autofit_columns supaya angka dan tanggal tidak tampil ####. Kolom uang pakai numberFormat #,##0.",
   "Setelah menulis, sebutkan range dan ringkas isinya dalam satu-dua baris. Bahasa Indonesia, tanpa basa-basi."
 ].join(" ");
 
@@ -46,6 +48,19 @@ const TOOLS = [
       name: "list_sheets",
       description: "Daftar nama worksheet.",
       parameters: { type: "object", properties: {}, additionalProperties: false }
+    }
+  },
+  {
+    type: "function",
+    function: {
+      name: "used_range",
+      description: "Alamat dan ukuran data yang terpakai di satu sheet, plus baris header.",
+      parameters: {
+        type: "object",
+        properties: { sheet: { type: "string" } },
+        required: ["sheet"],
+        additionalProperties: false
+      }
     }
   },
   {
@@ -130,6 +145,22 @@ const TOOLS = [
   {
     type: "function",
     function: {
+      name: "autofit_columns",
+      description: "Sesuaikan lebar kolom dengan isinya. Pakai setelah menulis tabel supaya angka/tanggal tidak tampil ####.",
+      parameters: {
+        type: "object",
+        properties: {
+          sheet: { type: "string" },
+          address: { type: "string", description: "Opsional; kalau kosong, seluruh used range." }
+        },
+        required: ["sheet"],
+        additionalProperties: false
+      }
+    }
+  },
+  {
+    type: "function",
+    function: {
       name: "insert_rows",
       description: "Sisipkan baris kosong di atas nomor baris tertentu.",
       parameters: {
@@ -180,6 +211,7 @@ const MUTATING = new Set([
   "write_values",
   "write_formulas",
   "format_range",
+  "autofit_columns",
   "insert_rows",
   "delete_rows",
   "add_sheet"
@@ -362,6 +394,23 @@ function makeTurn() {
   return { turn, think, sum, steps, body };
 }
 
+function addContinueCard(container) {
+  const div = document.createElement("div");
+  div.className = "msg assistant";
+  div.innerHTML =
+    '<p style="margin:0 0 8px">batas langkah tercapai — pekerjaan belum tentu selesai.</p>' +
+    '<button class="soft" type="button">lanjutkan</button>';
+  const btn = div.querySelector("button");
+  btn.addEventListener("click", () => {
+    if (state.busy) return;
+    btn.disabled = true;
+    btn.textContent = "melanjutkan…";
+    runTurn("lanjutkan pekerjaan sebelumnya sampai selesai. cek dulu hasil yang sudah ditulis sebelum menambah perubahan.");
+  });
+  container.appendChild(div);
+  scrollDown();
+}
+
 function addToolCard(container, call) {
   const det = document.createElement("details");
   det.className = "tool";
@@ -464,6 +513,7 @@ function describeAction(name, args) {
     return `Agent ingin menulis <b>${rows} baris</b> rumus di <b>${esc(args.sheet)}!${esc(args.address)}</b>.`;
   }
   if (name === "format_range") return `Agent ingin memformat <b>${esc(args.sheet)}!${esc(args.address)}</b>.`;
+  if (name === "autofit_columns") return `Agent ingin merapikan lebar kolom <b>${esc(args.sheet)}${args.address ? `!${esc(args.address)}` : ""}</b>.`;
   if (name === "insert_rows") return `Agent ingin menyisipkan <b>${args.count || 1}</b> baris di <b>${esc(args.sheet)}</b> mulai baris ${args.row}.`;
   if (name === "delete_rows") return `Agent ingin menghapus <b>${args.count || 1}</b> baris di <b>${esc(args.sheet)}</b> mulai baris ${args.row}.`;
   if (name === "add_sheet") return `Agent ingin menambah sheet <b>${esc(args.name)}</b>.`;
@@ -566,6 +616,24 @@ async function executeTool(name, args) {
         return { address: range.address, rowCount: range.rowCount, columnCount: range.columnCount, values: range.values };
       }
 
+      if (name === "used_range") {
+        const ws = await sheetByName(ctx, args.sheet);
+        const range = ws.getUsedRange();
+        range.load(["address", "rowCount", "columnCount"]);
+        await ctx.sync();
+        const out = { address: range.address, rowCount: range.rowCount, columnCount: range.columnCount };
+        const header = range.getRow(0);
+        header.load("values");
+        await ctx.sync();
+        out.header = header.values[0];
+        if (range.rowCount <= 12 && range.rowCount * range.columnCount <= 200) {
+          range.load("values");
+          await ctx.sync();
+          out.values = range.values;
+        }
+        return out;
+      }
+
       if (name === "read_range") {
         const ws = await sheetByName(ctx, args.sheet);
         const range = ws.getRange(String(args.address || ""));
@@ -601,7 +669,17 @@ async function executeTool(name, args) {
         if (name === "write_values") target.values = padded;
         else target.formulas = padded;
         await ctx.sync();
+        target.format.autofitColumns();
+        await ctx.sync();
         return { wrote: `${rows}×${cols}`, at: target.address, kind: name === "write_values" ? "values" : "formulas" };
+      }
+
+      if (name === "autofit_columns") {
+        const ws = await sheetByName(ctx, args.sheet);
+        const target = args.address ? ws.getRange(String(args.address)) : ws.getUsedRange();
+        target.format.autofitColumns();
+        await ctx.sync();
+        return { autofit: args.address || "used range", sheet: ws.name };
       }
 
       if (name === "format_range") {
@@ -701,6 +779,7 @@ async function streamModel(messages, onDelta, onReason) {
   let buffer = "";
   let text = "";
   let reasoning = "";
+  let finish = "";
   const calls = new Map();
 
   for (;;) {
@@ -723,7 +802,9 @@ async function streamModel(messages, onDelta, onReason) {
       } catch {
         continue;
       }
-      const delta = json.choices && json.choices[0] && json.choices[0].delta;
+      const choice = json.choices && json.choices[0];
+      if (choice && choice.finish_reason) finish = choice.finish_reason;
+      const delta = choice && choice.delta;
       if (!delta) continue;
 
       const reason = delta.reasoning_content || delta.reasoning;
@@ -748,7 +829,7 @@ async function streamModel(messages, onDelta, onReason) {
     }
   }
 
-  return { content: text, reasoning, tool_calls: [...calls.values()].filter((c) => c.function.name) };
+  return { content: text, reasoning, finish, tool_calls: [...calls.values()].filter((c) => c.function.name) };
 }
 
 /* ----------------------------------------------------------------- agent */
@@ -772,6 +853,7 @@ async function runTurn(userText) {
 
   setBusy(true);
   state.stop = false;
+  let hitLimit = false;
 
   try {
     for (let round = 0; round < state.maxRounds; round++) {
@@ -802,8 +884,8 @@ async function runTurn(userText) {
 
       flushText();
       const content = reply.content.trim();
-      if (!content && liveNode && !reply.tool_calls.length) {
-        liveNode.textContent = "(kosong)";
+      if (reply.finish === "length") {
+        bubble("assistant", "_jawaban terpotong batas token provider — kirim `lanjut`._");
       }
 
       const assistantMsg = {
@@ -817,9 +899,15 @@ async function runTurn(userText) {
           function: { name: c.function.name, arguments: c.function.arguments || "{}" }
         }));
       }
-      state.messages.push(assistantMsg);
+      if (content || reply.tool_calls.length) state.messages.push(assistantMsg);
 
-      if (!reply.tool_calls.length) break;
+      if (!reply.tool_calls.length) {
+        if (!content) {
+          if (liveNode) liveNode.remove();
+          bubble("assistant", "_model tidak mengirim jawaban — kirim `lanjut`._");
+        }
+        break;
+      }
 
       for (const call of assistantMsg.tool_calls) {
         const name = call.function.name;
@@ -856,8 +944,9 @@ async function runTurn(userText) {
         save();
       }
 
-      if (round === state.maxRounds - 1) bubble("assistant", "_batas langkah tercapai._");
+      if (round === state.maxRounds - 1) hitLimit = true;
     }
+    if (hitLimit) addContinueCard(view.body);
   } catch (err) {
     if (err && err.name === "AbortError") {
       bubble("assistant", "_dihentikan._");
@@ -935,7 +1024,7 @@ function loadSettings() {
     if (typeof s.autoAllow === "boolean") state.autoAllow = s.autoAllow;
     if (typeof s.extra === "string") state.extra = s.extra;
     if (typeof s.model === "string" && s.model) state.model = s.model;
-    if (typeof s.maxRounds === "number") state.maxRounds = Math.min(30, Math.max(1, s.maxRounds));
+    if (typeof s.maxRounds === "number") state.maxRounds = s.maxRounds === 10 ? DEFAULT_MAX_ROUNDS : Math.min(60, Math.max(1, s.maxRounds));
     if (typeof s.maxCells === "number") state.maxCells = Math.min(50000, Math.max(100, s.maxCells));
     if (typeof s.selDefault === "boolean") state.selDefault = s.selDefault;
   } catch {
@@ -1307,7 +1396,7 @@ function wire() {
     state.temperature = Math.min(2, Math.max(0, Number(el.temp.value) || 0.3));
     state.autoAllow = el.autoAllow.checked;
     state.extra = el.extra.value.trim();
-    state.maxRounds = Math.min(30, Math.max(1, Math.round(Number(el.maxRounds.value) || DEFAULT_MAX_ROUNDS)));
+    state.maxRounds = Math.min(60, Math.max(1, Math.round(Number(el.maxRounds.value) || DEFAULT_MAX_ROUNDS)));
     state.maxCells = Math.min(50000, Math.max(100, Math.round(Number(el.maxCells.value) || DEFAULT_MAX_CELLS)));
     state.selDefault = el.selDefault.checked;
     state.messages[0] = { role: "system", content: systemPrompt() };

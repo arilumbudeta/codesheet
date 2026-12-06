@@ -63,17 +63,20 @@ masuk tanpa perlu menekan apa pun lagi.
 | tool | ubah workbook | isi |
 |---|---|---|
 | `list_sheets` | tidak | daftar worksheet |
+| `used_range` | tidak | alamat/ukuran data terpakai + header |
 | `read_range` | tidak | nilai range |
 | `current_selection` | tidak | alamat + isi seleksi |
-| `write_values` | ya | tulis array-of-rows |
-| `write_formulas` | ya | tulis rumus |
+| `write_values` | ya | tulis array-of-rows, langsung autofit |
+| `write_formulas` | ya | tulis rumus, langsung autofit |
 | `format_range` | ya | bold, italic, fill, numberFormat, align |
+| `autofit_columns` | ya | lebarkan kolom sesuai isi |
 | `insert_rows` | ya | sisip baris |
 | `delete_rows` | ya | hapus baris |
 | `add_sheet` | ya | tambah worksheet |
 
-Batas default: 5000 sel per baca/tulis, 10 langkah, hasil tool 12k karakter.
-Semua bisa diubah di Pengaturan.
+Batas default: 5000 sel per baca/tulis, 20 langkah (maks 60), hasil tool 12k
+karakter. Semua bisa diubah di Pengaturan. Kalau langkah habis, muncul tombol
+**lanjutkan** di akhir giliran — pekerjaan tidak berhenti diam-diam.
 
 ## Provider sendiri
 
@@ -132,4 +135,6 @@ Pengaturan provider juga bisa diubah dari pane; server menulis balik ke file ini
 - **`model list timeout`** — provider lambat di `/models`; isi model manual di header atau tambahkan ke `provider.models`.
 - **Autocomplete kosong** — daftar sheet butuh host Excel; di browser biasa kosong.
 - **Tulisan ditolak berulang** — sheet dilindungi, atau range kena merged cell.
+- **Berhenti di tengah pekerjaan** — langkah habis: klik **lanjutkan**. Naikkan `langkah maks` di Pengaturan kalau sering kejadian.
+- **Angka/tanggal tampil `####`** — kolom terlalu sempit; minta agent `autofit_columns` atau lebarkan manual.
 - **Port 3000 dipakai** — ubah `port` dan semua URL di `manifest.xml`, lalu sideload ulang.
