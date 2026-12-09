@@ -37,12 +37,12 @@ Nama sheet diambil langsung dari workbook saat pane fokus. `/undo`, `/clear`,
 
 ## Auto-approve
 
-- Centang **auto-approve** di bar composer (atau "izinkan semua edit" di Pengaturan):
+- Centang **auto-approve** di bar composer:
   semua tool yang mengubah workbook jalan tanpa kartu izin.
 - Tanpa centang, `write_values`, `write_formulas`, `format_range`, `insert_rows`,
   `delete_rows`, `add_sheet` memunculkan kartu `IZIN DIPERLUKAN` dengan preview nilai.
   `Enter` izinkan, `Shift+Enter` izinkan semua, `Esc` tolak.
-- Pilihan disimpan di localStorage, jadi tetap sama setelah pane dibuka lagi.
+- Pilihan `auto-approve` dan `seleksi` disimpan di localStorage, jadi tetap sama setelah pane dibuka lagi.
 
 ## Edit saat sel sedang diedit
 
@@ -75,9 +75,9 @@ masuk tanpa perlu menekan apa pun lagi.
 | `delete_rows` | ya | hapus baris |
 | `add_sheet` | ya | tambah worksheet |
 
-Batas default: 5000 sel per baca/tulis, 20 langkah (maks 60), hasil tool 12k
-karakter. Semua bisa diubah di Pengaturan. Kalau langkah habis, muncul tombol
-**lanjutkan** di akhir giliran — pekerjaan tidak berhenti diam-diam.
+Batasan bawaan: 5000 sel per baca/tulis, 20 langkah (maks per giliran), hasil tool 12k
+karakter. Kalau langkah habis, muncul tombol **lanjutkan** di akhir giliran —
+pekerjaan tidak berhenti diam-diam.
 
 ## Tabel yang "cantik"
 
@@ -121,12 +121,9 @@ Proxy `/api/*` meneruskan ke base URL aktif; key disuntik di server.
 
 | bagian | isi |
 |---|---|
-| provider | base URL, API key, model default, tes koneksi |
-| model | temperature, langkah maks, sel maks |
-| perilaku | auto-approve, sertakan seleksi default |
-| instruksi tambahan | teks yang ditempel ke system prompt |
-| data | hapus riwayat, muat ulang pane |
-| tentang | provider aktif, jumlah tool, versi |
+| provider | preset, base URL, API key (simpan/hapus di server), model default, tes koneksi |
+| instruksi tambahan | teks opsional yang ditempel ke system prompt |
+| aksi bawah | hapus riwayat, muat ulang pane, simpan |
 
 ## Konfigurasi server — `config.json`
 

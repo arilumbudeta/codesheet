@@ -26,7 +26,10 @@
 
   <section id="settings" class="settings hidden">
     <div class="sgroup">
-      <div class="sg-title">provider</div>
+      <div class="sg-head">
+        <span class="sg-title">provider</span>
+        <span id="conn" class="conn">…</span>
+      </div>
       <label class="field">
         <span>preset</span>
         <select id="providerPreset">
@@ -46,72 +49,34 @@
       </label>
       <label class="field col">
         <span>API key</span>
-        <input id="providerKey" type="password" spellcheck="false" autocomplete="off" placeholder="sk-…"/>
+        <div class="keyrow">
+          <input id="providerKey" type="password" spellcheck="false" autocomplete="off" placeholder="sk-…"/>
+          <button id="clearKey" class="soft hidden" type="button" title="Hapus API key tersimpan">hapus</button>
+        </div>
       </label>
       <label class="field col">
         <span>model default</span>
         <input id="providerModel" type="text" spellcheck="false" placeholder="gpt-4o-mini"/>
       </label>
       <div class="btnrow">
-        <button id="providerTest" class="soft">tes & muat model</button>
+        <button id="providerTest" class="soft" type="button">tes & muat model</button>
+        <span class="hint" id="providerStatus">key disimpan di server</span>
       </div>
-      <span class="hint" id="providerStatus">key disimpan di server, bukan browser</span>
-    </div>
-
-    <div class="sgroup">
-      <div class="sg-title">model</div>
-      <label class="field">
-        <span>temperature</span>
-        <input id="temp" type="number" min="0" max="2" step="0.1" value="0.3"/>
-        <span class="hint">0 = konsisten, 1 = liar</span>
-      </label>
-      <label class="field">
-        <span>langkah maks</span>
-        <input id="maxRounds" type="number" min="1" max="60" step="1" value="20"/>
-        <span class="hint">batas putaran tool</span>
-      </label>
-      <label class="field">
-        <span>sel maks</span>
-        <input id="maxCells" type="number" min="100" max="50000" step="100" value="5000"/>
-        <span class="hint">per baca/tulis</span>
-      </label>
-    </div>
-
-    <div class="sgroup">
-      <div class="sg-title">perilaku</div>
-      <label class="field check">
-        <input id="autoAllow" type="checkbox"/>
-        <span>izinkan semua edit tanpa konfirmasi</span>
-      </label>
-      <label class="field check">
-        <input id="selDefault" type="checkbox" checked/>
-        <span>sertakan seleksi aktif secara default</span>
-      </label>
     </div>
 
     <div class="sgroup">
       <div class="sg-title">instruksi tambahan</div>
-      <textarea id="extra" rows="3" placeholder="contoh: selalu pakai header bahasa Indonesia"></textarea>
-    </div>
-
-    <div class="sgroup">
-      <div class="sg-title">data</div>
-      <div class="btnrow">
-        <button id="clearHistory" class="soft">hapus riwayat</button>
-        <button id="reloadPane" class="soft">muat ulang pane</button>
-      </div>
-    </div>
-
-    <div class="sgroup about">
-      <div class="sg-title">tentang</div>
-      <div class="kv"><span>gateway</span><b id="conn">…</b></div>
-      <div class="kv"><span>tools</span><b>12</b></div>
-      <div class="kv"><span>versi</span><b>2.4</b></div>
+      <label class="field col">
+        <textarea id="extra" rows="2" placeholder="opsional, misal: selalu pakai header bahasa Indonesia"></textarea>
+      </label>
     </div>
 
     <div class="settings-foot">
-      <span class="hint">Enter simpan · Esc tutup</span>
-      <button id="saveSettings" class="link">simpan</button>
+      <div class="btnrow">
+        <button id="clearHistory" class="soft" type="button">hapus riwayat</button>
+        <button id="reloadPane" class="soft" type="button">muat ulang</button>
+      </div>
+      <button id="saveSettings" class="link" type="button">simpan</button>
     </div>
   </section>
 

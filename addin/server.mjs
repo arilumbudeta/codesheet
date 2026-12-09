@@ -63,7 +63,8 @@ const MIME = {
 };
 
 function upstreamHeaders(extra = {}) {
-  const headers = { accept: "application/json", ...extra };
+  const headers = { ...extra };
+  if (!headers.accept) headers.accept = "application/json";
   if (cfg.provider.apiKey) headers.authorization = `Bearer ${cfg.provider.apiKey}`;
   return headers;
 }
@@ -78,7 +79,7 @@ function proxy(req, res) {
     return res.end(JSON.stringify({ error: { message: "base URL provider tidak valid" } }));
   }
 
-  const headers = { ...req.headers, ...upstreamHeaders() };
+  const headers = upstreamHeaders({ ...req.headers });
   headers.host = target.host;
   delete headers.cookie;
   delete headers.origin;
@@ -126,11 +127,21 @@ function assetVersion() {
   return String(h);
 }
 
+function mergedModels(ids = []) {
+  return [...new Set([cfg.provider.model, ...(cfg.provider.models || []), ...ids])].filter(Boolean);
+}
+
+function extractModelIds(raw) {
+  const parsed = JSON.parse(raw);
+  const list = Array.isArray(parsed) ? parsed : parsed.data || parsed.models || [];
+  return list.map((m) => (typeof m === "string" ? m : m && (m.id || m.name))).filter(Boolean);
+}
+
 function listModels(res, force) {
   const now = Date.now();
   if (!force && modelCache.list.length && now - modelCache.at < 60000) {
     res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
-    return res.end(JSON.stringify({ models: modelCache.list, model: cfg.provider.model }));
+    return res.end(JSON.stringify({ models: mergedModels(modelCache.list), model: cfg.provider.model }));
   }
 
   let target;
@@ -138,7 +149,7 @@ function listModels(res, force) {
     target = new URL(`${baseUrl()}/models`);
   } catch {
     res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
-    return res.end(JSON.stringify({ models: cfg.provider.models, model: cfg.provider.model, error: "bad base URL" }));
+    return res.end(JSON.stringify({ models: mergedModels(), model: cfg.provider.model, error: "bad base URL" }));
   }
 
   const up = pickClient(target).request(
@@ -158,12 +169,12 @@ function listModels(res, force) {
       r.on("end", () => {
         let ids = [];
         try {
-          ids = (JSON.parse(raw).data || []).map((m) => m.id).filter(Boolean);
+          ids = extractModelIds(raw);
         } catch {
           ids = [];
         }
         if (ids.length) modelCache = { at: Date.now(), list: ids };
-        const merged = [...new Set([cfg.provider.model, ...(cfg.provider.models || []), ...ids])].filter(Boolean);
+        const merged = mergedModels(ids);
         res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
         res.end(
           JSON.stringify({
@@ -182,7 +193,7 @@ function listModels(res, force) {
     modelCache = { at: Date.now(), list: [] };
     res.end(
       JSON.stringify({
-        models: [...new Set([cfg.provider.model, ...(cfg.provider.models || [])])].filter(Boolean),
+        models: mergedModels(),
         model: cfg.provider.model,
         error: err.message
       })
@@ -321,10 +332,19 @@ const server = https.createServer(httpsOptions, async (req, res) => {
     return res.end(JSON.stringify({ v: assetVersion() }));
   }
 
-  const rel = urlPath === "/" ? "/taskpane.html" : urlPath;
-  const filePath = path.normalize(path.join(ROOT, rel));
-  if (!filePath.startsWith(ROOT)) {
-    res.writeHead(403).end("forbidden");
+  const PUBLIC_ASSETS = new Set([
+    "taskpane.html",
+    "taskpane.js",
+    "taskpane.css",
+    "icon-32.png",
+    "icon-80.png",
+    "manifest.xml"
+  ]);
+  const rel = (urlPath === "/" ? "taskpane.html" : urlPath).replace(/^\/+/, "");
+  const rootPrefix = ROOT.endsWith(path.sep) ? ROOT : `${ROOT}${path.sep}`;
+  const filePath = path.resolve(ROOT, rel);
+  if (!filePath.startsWith(rootPrefix) || !PUBLIC_ASSETS.has(rel)) {
+    res.writeHead(403, { "content-type": "text/plain" }).end("forbidden");
     return;
   }
   sendFile(res, filePath);
