@@ -9,6 +9,33 @@ Dua jalur, pilih sesuai kebutuhan:
 
 Mulai dari `addin/README-id.md`.
 
+## Server pane (otomatis)
+
+Pane butuh `addin/server.mjs` hidup di port 3000.
+
+| perintah | efek |
+|---|---|
+| `run_server.bat` | start di jendela ini, log ke console |
+| `run_server.bat /bg` | start tanpa jendela lewat `run_server_hidden.vbs` |
+| `run_server.bat /stop` | matikan proses yang pegang port 3000 |
+| `run_server.bat /status` | cek port + pid |
+
+Autostart terpasang: shortcut **CodeSheet Server** di folder Startup menjalankan
+`run_server_hidden.vbs` saat login, log ke `addin\server.log`. Kalau port 3000
+sudah dipakai, script keluar diam-diam — tidak pernah dobel.
+
+Troubleshooting:
+
+| gejala | penyebab | aksi |
+|---|---|---|
+| pane putih / "server pane mati" | node mati | `run_server.bat` |
+| `EADDRINUSE` di `addin\server.log` | port dipakai proses lain | `run_server.bat /stop`, lalu start lagi |
+| dua server saat login | shortcut dobel di folder Startup | sisakan satu |
+| log kosong setelah login | node tidak ada di PATH | jalankan `run_server.bat` manual, baca pesannya |
+
+Shortcut hilang? Jalankan `run_server.bat /bg`, atau bikin shortcut manual ke
+`run_server_hidden.vbs` (target `wscript.exe`, window minimized).
+
 ## VBA (`CodeSheet.bas`)
 
 ## 1. Pasang
