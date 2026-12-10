@@ -29,6 +29,7 @@ function readConfig() {
 let cfg = readConfig();
 const PORT = cfg.port;
 let modelCache = { at: 0, list: [] };
+let modelWarming = false;
 
 function saveConfig(next) {
   const out = {
@@ -190,7 +191,7 @@ function listModels(res, force) {
   up.on("timeout", () => up.destroy(new Error("model list timeout")));
   up.on("error", (err) => {
     res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
-    modelCache = { at: Date.now(), list: [] };
+    if (!modelCache.list.length) modelCache = { at: 0, list: [] };
     res.end(
       JSON.stringify({
         models: mergedModels(),
@@ -198,6 +199,52 @@ function listModels(res, force) {
         error: err.message
       })
     );
+    warmModelCache();
+  });
+  up.end();
+}
+
+// Provider besar (ribuan model) sering lewat 25 detik di panggilan pertama.
+// Isi cache di latar dengan timeout panjang supaya permintaan berikutnya instan.
+function warmModelCache() {
+  if (modelWarming) return;
+  let target;
+  try {
+    target = new URL(`${baseUrl()}/models`);
+  } catch {
+    return;
+  }
+  modelWarming = true;
+  const up = pickClient(target).request(
+    {
+      protocol: target.protocol,
+      hostname: target.hostname,
+      port: defaultPort(target),
+      path: target.pathname + target.search,
+      method: "GET",
+      headers: upstreamHeaders(),
+      timeout: 90000
+    },
+    (r) => {
+      let raw = "";
+      r.setEncoding("utf8");
+      r.on("data", (c) => (raw += c));
+      r.on("end", () => {
+        modelWarming = false;
+        let ids = [];
+        try {
+          ids = extractModelIds(raw);
+        } catch {
+          ids = [];
+        }
+        if (ids.length) modelCache = { at: Date.now(), list: ids };
+        console.log(`[CodeSheet] model cache ${ids.length ? ids.length + " model" : "kosong"}`);
+      });
+    }
+  );
+  up.on("timeout", () => up.destroy(new Error("model warm timeout")));
+  up.on("error", () => {
+    modelWarming = false;
   });
   up.end();
 }
