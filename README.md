@@ -24,6 +24,26 @@ Autostart terpasang: shortcut **CodeSheet Server** di folder Startup menjalankan
 `run_server_hidden.vbs` saat login, log ke `addin\server.log`. Kalau port 3000
 sudah dipakai, script keluar diam-diam — tidak pernah dobel.
 
+## Kalau grup CodeSheet hilang dari ribbon
+
+Itu bukan server (server cuma isi pane). Ribbon dibaca Excel dari
+`HKCU\Software\Microsoft\Office\16.0\WEF\Developer` saat Excel **start**.
+Kalau entrinya hilang/berubah, grup ikut hilang.
+
+| langkah | perintah |
+|---|---|
+| 1. daftarkan ulang | `repair_addin.bat` |
+| 2. tutup semua jendela Excel | (simpan dulu) |
+| 3. buka Excel lagi | grup muncul di tab Home |
+
+`repair_addin.bat` membaca `<Id>` dari `addin/manifest.xml`, menulis entri
+registry yang benar, dan membuang entri lama yang menunjuk manifest sama.
+`run_server_hidden.vbs` menjalankan langkah yang sama tiap login (`/q`), jadi
+registrasi pulih sendiri tanpa disentuh.
+
+Pasang ulang dari nol kalau perlu:
+`npx office-addin-dev-settings sideload addin\manifest.xml`
+
 Troubleshooting:
 
 | gejala | penyebab | aksi |

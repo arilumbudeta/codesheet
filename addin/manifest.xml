@@ -6,8 +6,8 @@
   xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides"
   xsi:type="TaskPaneApp">
 
-  <Id>8f2c1d64-3b7a-4f19-9c2e-6a51d0b7f4c3</Id>
-  <Version>1.0.0.0</Version>
+  <Id>448b66b4-e8f3-40c6-a1e2-e14e13b19251</Id>
+  <Version>1.1.0.0</Version>
   <ProviderName>CodeSheet</ProviderName>
   <DefaultLocale>en-US</DefaultLocale>
   <DisplayName DefaultValue="CodeSheet"/>
